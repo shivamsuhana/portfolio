@@ -1,10 +1,10 @@
 'use client';
 
-import { Suspense, useRef, useState } from 'react';
+import { Suspense, useRef, useState, useEffect } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
-import { useNavStore } from '@/lib/store';
+import { useNavStore, useSoundStore, useCursorStore } from '@/lib/store';
 import type { SectionId } from '@/lib/design-tokens';
 
 // ─── Star Field ──────────────────────────────────────────
@@ -172,16 +172,17 @@ function Scene() {
 // ─── System Tray ─────────────────────────────────────────
 function SystemTray() {
   const [time, setTime] = useState('');
+  const { soundEnabled, toggleSound } = useSoundStore();
+  const setVariant = useCursorStore((s) => s.setVariant);
 
-  // Update clock every second
-  if (typeof window !== 'undefined') {
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    useRef(() => {
-      const tick = () => setTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-      tick();
-      setInterval(tick, 1000);
-    });
-  }
+  // Reliable clock via useEffect
+  useEffect(() => {
+    const tick = () =>
+      setTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, []);
 
   return (
     <div
@@ -191,7 +192,7 @@ function SystemTray() {
         right: '24px',
         display: 'flex',
         alignItems: 'center',
-        gap: '16px',
+        gap: '14px',
         fontFamily: 'var(--font-mono)',
         fontSize: '11px',
         color: 'var(--ghost-dim)',
@@ -200,8 +201,33 @@ function SystemTray() {
       }}
     >
       <span>VOID OS v2045.1</span>
-      <span style={{ opacity: 0.5 }}>|</span>
+      <span style={{ opacity: 0.4 }}>|</span>
       <span style={{ color: 'var(--plasma-blue)' }}>{time}</span>
+      <span style={{ opacity: 0.4 }}>|</span>
+
+      {/* Sound toggle */}
+      <button
+        id="sound-toggle"
+        title={soundEnabled ? 'Mute ambient sound (S)' : 'Enable ambient sound (S)'}
+        onClick={toggleSound}
+        onMouseEnter={() => setVariant('button')}
+        onMouseLeave={() => setVariant('default')}
+        style={{
+          background: 'transparent',
+          border: 'none',
+          cursor: 'none',
+          padding: '2px 4px',
+          color: soundEnabled ? 'var(--plasma-blue)' : 'var(--ghost-dim)',
+          fontSize: '12px',
+          lineHeight: 1,
+          opacity: soundEnabled ? 1 : 0.5,
+          transition: 'opacity 0.2s, color 0.2s',
+        }}
+      >
+        {soundEnabled ? '♪' : '♯'}
+      </button>
+
+      {/* Status dot */}
       <span
         style={{
           width: '8px',
@@ -210,6 +236,7 @@ function SystemTray() {
           background: 'var(--acid-green)',
           boxShadow: '0 0 8px rgba(57,255,20,0.7)',
           animation: 'pulseRing 2s ease-out infinite',
+          display: 'inline-block',
         }}
       />
     </div>

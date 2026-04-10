@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { GoogleGenerativeAI } from '@google/generative-ai';
 import { OWNER, SKILLS, PROJECTS, TIMELINE } from '@/lib/portfolio-data';
 
 interface ChatMessage { role: 'user' | 'assistant'; content: string; }
@@ -61,7 +62,7 @@ export async function POST(request: Request) {
     const { messages }: { messages: ChatMessage[] } = await request.json();
     const lastMessage = messages[messages.length - 1]?.content ?? '';
 
-    const apiKey = process.env.ANTHROPIC_API_KEY;
+    const apiKey = process.env.GEMINI_API_KEY;
 
     if (!apiKey) {
       // Smart fallback with no API key
@@ -69,30 +70,29 @@ export async function POST(request: Request) {
       return NextResponse.json({ reply: smartFallback(lastMessage) });
     }
 
-    // Real Anthropic call
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model: 'claude-3-5-haiku-20241022',
-        max_tokens: 300,
-        system: SYSTEM_PROMPT,
-        messages: messages.map((m) => ({ role: m.role, content: m.content })),
-      }),
+    // Google Gemini GenAI Call
+    const genAI = new GoogleGenerativeAI(apiKey);
+    const model = genAI.getGenerativeModel({
+      model: 'gemini-1.5-flash',
+      systemInstruction: SYSTEM_PROMPT,
     });
 
-    if (!response.ok) {
-      const err = await response.text();
-      console.error('Anthropic error:', err);
-      return NextResponse.json({ reply: smartFallback(lastMessage) });
-    }
+    const formattedHistory = messages.slice(0, -1).map((msg) => ({
+      role: msg.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: msg.content }],
+    }));
 
-    const data = await response.json();
-    const reply = data.content?.[0]?.text ?? smartFallback(lastMessage);
+    const chatSession = model.startChat({
+      history: formattedHistory,
+      generationConfig: {
+        maxOutputTokens: 300,
+        temperature: 0.7,
+      },
+    });
+
+    const result = await chatSession.sendMessage(lastMessage);
+    const reply = result.response.text() || smartFallback(lastMessage);
+
     return NextResponse.json({ reply });
 
   } catch (err) {
