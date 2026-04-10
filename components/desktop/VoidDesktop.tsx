@@ -2,62 +2,13 @@
 
 import { Suspense, useRef, useState, useEffect } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Html } from '@react-three/drei';
+import { Html, Edges, Stars, Sparkles } from '@react-three/drei';
 import * as THREE from 'three';
 import { useNavStore, useSoundStore, useCursorStore } from '@/lib/store';
 import type { SectionId } from '@/lib/design-tokens';
 
-// ─── Star Field ──────────────────────────────────────────
-function StarField() {
-  const meshRef  = useRef<THREE.Points>(null);
-  const mouseRef = useRef({ x: 0, y: 0 });
+// ─── Star Field is handled via Drei Stars directly ───
 
-  useThree(({ gl }) => {
-    const handleMove = (e: MouseEvent) => {
-      mouseRef.current = {
-        x: (e.clientX / window.innerWidth  - 0.5) * 2,
-        y: (e.clientY / window.innerHeight - 0.5) * 2,
-      };
-    };
-    window.addEventListener('mousemove', handleMove);
-    return () => window.removeEventListener('mousemove', handleMove);
-  });
-
-  useFrame(() => {
-    if (!meshRef.current) return;
-    meshRef.current.rotation.x += (mouseRef.current.y * 0.02 - meshRef.current.rotation.x) * 0.05;
-    meshRef.current.rotation.y += (mouseRef.current.x * 0.02 - meshRef.current.rotation.y) * 0.05;
-  });
-
-  const positions = new Float32Array(2000 * 3);
-  const sizes     = new Float32Array(2000);
-  for (let i = 0; i < 2000; i++) {
-    const theta = Math.random() * Math.PI * 2;
-    const phi   = Math.acos(2 * Math.random() - 1);
-    const r     = 40 + Math.random() * 60;
-    positions[i * 3]     = r * Math.sin(phi) * Math.cos(theta);
-    positions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
-    positions[i * 3 + 2] = r * Math.cos(phi);
-    sizes[i] = Math.random() * 2 + 0.5;
-  }
-
-  return (
-    <points ref={meshRef}>
-      <bufferGeometry>
-        <bufferAttribute attach="attributes-position" args={[positions, 3]} />
-        <bufferAttribute attach="attributes-size"     args={[sizes, 1]} />
-      </bufferGeometry>
-      <pointsMaterial
-        color="#E8E8F0"
-        size={0.12}
-        sizeAttenuation
-        transparent
-        opacity={0.7}
-        depthWrite={false}
-      />
-    </points>
-  );
-}
 
 // ─── Section Apps Config ──────────────────────────────────
 const APPS: {
@@ -80,51 +31,66 @@ const APPS: {
 
 // ─── Single App Icon ─────────────────────────────────────
 function AppIcon({ app, index }: { app: typeof APPS[0]; index: number }) {
-  const meshRef  = useRef<THREE.Mesh>(null);
+  const groupRef = useRef<THREE.Group>(null);
   const [hovered, setHovered] = useState(false);
   const navigateTo = useNavStore((s) => s.navigateTo);
 
   useFrame(({ clock }) => {
-    if (!meshRef.current) return;
+    if (!groupRef.current) return;
     const t = clock.elapsedTime;
     const speed = 0.15;
     const orbitAngle = app.angle + t * speed;
-    meshRef.current.position.x = Math.cos(orbitAngle) * app.radius;
-    meshRef.current.position.y = Math.sin(orbitAngle * 0.7) * 0.4;
-    meshRef.current.position.z = Math.sin(orbitAngle) * app.radius * 0.5;
-    meshRef.current.rotation.y += 0.01;
+    groupRef.current.position.x = Math.cos(orbitAngle) * app.radius;
+    groupRef.current.position.y = Math.sin(orbitAngle * 0.7) * 0.4;
+    groupRef.current.position.z = Math.sin(orbitAngle) * app.radius * 0.5;
+    
+    // Rotate the cube specifically? We can just rotate the whole group.
+    groupRef.current.rotation.y += 0.01;
 
     const targetScale = hovered ? 1.25 : 1;
-    meshRef.current.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.1);
+    groupRef.current.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.1);
   });
 
-  const hexColor = parseInt(app.color.replace('#', ''), 16);
-
   return (
-    <group>
-      <mesh
-        ref={meshRef}
-        onPointerEnter={() => setHovered(true)}
-        onPointerLeave={() => setHovered(false)}
-        onClick={() => navigateTo(app.id)}
-      >
-        <boxGeometry args={[0.7, 0.7, 0.1]} />
-        <meshStandardMaterial
+    <group
+      ref={groupRef}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+      onClick={() => navigateTo(app.id)}
+    >
+      <mesh>
+        {/* Shorter glass slab */}
+        <boxGeometry args={[0.85, 0.85, 0.15]} />
+        <meshPhysicalMaterial
           color={app.color}
           emissive={app.color}
-          emissiveIntensity={hovered ? 0.8 : 0.3}
-          transparent
-          opacity={0.85}
+          emissiveIntensity={hovered ? 0.3 : 0.05}
           roughness={0.1}
-          metalness={0.8}
+          metalness={0.3}
+          transmission={0.9} // Glass effect
+          thickness={0.5}
+          clearcoat={1}
+          ior={1.5}
         />
+        
+        {/* Tron-style futuristic glowing wireframe edges */}
+        <Edges
+          scale={1.001}
+          threshold={15}
+          color={app.color}
+        />
+
         <Html
           center
+          position={[0, 0, 0.08]} 
           style={{
             fontFamily: 'var(--font-mono)',
-            fontSize: '18px',
+            fontSize: '28px',
             pointerEvents: 'none',
             userSelect: 'none',
+            opacity: hovered ? 1 : 0.75,
+            transition: 'opacity 0.2s',
+            textShadow: hovered ? `0 0 16px ${app.color}` : 'none',
           }}
         >
           {app.icon}
@@ -133,7 +99,7 @@ function AppIcon({ app, index }: { app: typeof APPS[0]; index: number }) {
 
       {/* Label below icon — rendered as HTML overlay */}
       <Html
-        position={[0, -0.7, 0]}
+        position={[0, -0.75, 0]}
         center
         style={{
           fontFamily: 'var(--font-mono)',
@@ -154,6 +120,136 @@ function AppIcon({ app, index }: { app: typeof APPS[0]; index: number }) {
   );
 }
 
+// ─── Center Holographic Piece ────────────────────────────
+function CenterPiece() {
+  const icoRef   = useRef<THREE.Mesh>(null);
+  const ring1Ref = useRef<THREE.Mesh>(null);
+  const ring2Ref = useRef<THREE.Mesh>(null);
+  const ring3Ref = useRef<THREE.Mesh>(null);
+  const glowRef  = useRef<THREE.Mesh>(null);
+
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime;
+    if (icoRef.current) {
+      icoRef.current.rotation.x = t * 0.22;
+      icoRef.current.rotation.y = t * 0.35;
+    }
+    if (ring1Ref.current) ring1Ref.current.rotation.z = t * 0.4;
+    if (ring2Ref.current) {
+      ring2Ref.current.rotation.x = t * 0.3;
+      ring2Ref.current.rotation.z = -t * 0.2;
+    }
+    if (ring3Ref.current) {
+      ring3Ref.current.rotation.y = t * 0.25;
+      ring3Ref.current.rotation.x = t * 0.15;
+    }
+    if (glowRef.current) {
+      const pulse = 0.85 + Math.sin(t * 1.8) * 0.15;
+      glowRef.current.scale.setScalar(pulse);
+    }
+  });
+
+  return (
+    <group position={[0, 0, 0]}>
+      {/* Outer glow sphere */}
+      <mesh ref={glowRef}>
+        <sphereGeometry args={[0.9, 32, 32]} />
+        <meshBasicMaterial
+          color="#00D4FF"
+          transparent
+          opacity={0.04}
+          depthWrite={false}
+        />
+      </mesh>
+
+      {/* Wireframe icosahedron */}
+      <mesh ref={icoRef}>
+        <icosahedronGeometry args={[0.55, 1]} />
+        <meshBasicMaterial
+          color="#00D4FF"
+          wireframe
+          transparent
+          opacity={0.55}
+        />
+      </mesh>
+
+      {/* Inner solid icosahedron (darker) */}
+      <mesh rotation={[0.5, 0.5, 0]}>
+        <icosahedronGeometry args={[0.3, 0]} />
+        <meshStandardMaterial
+          color="#030306"
+          emissive="#00D4FF"
+          emissiveIntensity={0.15}
+          roughness={0.1}
+          metalness={0.9}
+          transparent
+          opacity={0.85}
+        />
+      </mesh>
+
+      {/* Orbit ring 1 — horizontal */}
+      <mesh ref={ring1Ref}>
+        <torusGeometry args={[0.8, 0.008, 8, 80]} />
+        <meshBasicMaterial color="#00D4FF" transparent opacity={0.35} />
+      </mesh>
+
+      {/* Orbit ring 2 — tilted */}
+      <mesh ref={ring2Ref} rotation={[Math.PI / 3, 0, 0]}>
+        <torusGeometry args={[0.95, 0.005, 8, 80]} />
+        <meshBasicMaterial color="#7B2FFF" transparent opacity={0.28} />
+      </mesh>
+
+      {/* Orbit ring 3 — vertical */}
+      <mesh ref={ring3Ref} rotation={[Math.PI / 2, 0.4, 0]}>
+        <torusGeometry args={[1.1, 0.004, 8, 80]} />
+        <meshBasicMaterial color="#39FF14" transparent opacity={0.18} />
+      </mesh>
+
+      {/* Center point light */}
+      <pointLight color="#00D4FF" intensity={3} distance={4} decay={2} />
+
+      {/* HTML overlay — monogram + name */}
+      <Html center position={[0, -1.5, 0]}>
+        <div style={{
+          textAlign: 'center',
+          pointerEvents: 'none',
+          userSelect: 'none',
+          animation: 'particleAppear 2s var(--ease-void) forwards',
+          background: 'rgba(10, 15, 30, 0.25)',
+          backdropFilter: 'blur(16px)',
+          borderTop: '1px solid rgba(255, 255, 255, 0.15)',
+          borderBottom: '1px solid rgba(255, 255, 255, 0.05)',
+          borderRadius: '24px',
+          padding: '12px 32px',
+          boxShadow: '0 12px 40px rgba(0, 0, 0, 0.4), inset 0 0 20px rgba(0, 212, 255, 0.1)',
+        }}>
+          <div style={{
+            fontFamily: 'var(--font-display)',
+            fontSize: '26px',
+            fontWeight: 800,
+            letterSpacing: '0.15em',
+            color: '#FFFFFF',
+            textShadow: '0 0 12px rgba(255,255,255,0.6), 0 0 24px rgba(0,212,255,0.6)',
+            lineHeight: 1,
+          }}>
+            KRISHNA
+          </div>
+          <div style={{
+            fontFamily: 'var(--font-mono)',
+            fontSize: '9px',
+            letterSpacing: '0.4em',
+            color: 'rgba(0, 212, 255, 0.8)',
+            marginTop: '8px',
+            textTransform: 'uppercase',
+          }}>
+            FULL STACK · CREATIVE
+          </div>
+        </div>
+      </Html>
+    </group>
+  );
+}
+
 // ─── Scene Root ──────────────────────────────────────────
 function Scene() {
   return (
@@ -161,13 +257,20 @@ function Scene() {
       <ambientLight intensity={0.3} />
       <pointLight color="#00D4FF" intensity={2} position={[0, 3, 3]} />
       <pointLight color="#7B2FFF" intensity={1.5} position={[0, -3, 3]} />
-      <StarField />
+      
+      {/* Cinematic Deep Sky */}
+      <Stars radius={50} depth={50} count={6000} factor={4} saturation={0} fade speed={1.5} />
+      {/* Atmospheric Void Dust */}
+      <Sparkles count={200} scale={15} size={2} speed={0.2} opacity={0.15} color="#7B2FFF" />
+      
+      <CenterPiece />
       {APPS.map((app, i) => (
         <AppIcon key={app.id} app={app} index={i} />
       ))}
     </>
   );
 }
+
 
 // ─── System Tray ─────────────────────────────────────────
 function SystemTray() {

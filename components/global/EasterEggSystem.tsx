@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import { useEasterEggStore, useCursorStore } from '@/lib/store';
 
 // ─── Konami Code Listener ────────────────────────────────
